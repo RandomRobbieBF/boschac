@@ -1,0 +1,369 @@
+openapi: 3.0.3
+info:
+  title: Bosch AC IR Controller
+  description: |
+    Local HTTP API for the ESP32 IR blaster controlling a Bosch AC unit via IRremoteESP8266.
+    Home Assistant integration polls `/api/status` for `last_command` and fires
+    `POST /api/power/on` or `POST /api/power/off` as an IR fallback when the
+    Bosch HomeCom cloud entity is unavailable.
+  version: "2.0.0"
+  contact:
+    name: Cabin ESP32
+
+servers:
+  - url: http://{host}
+    description: ESP32 on local network
+    variables:
+      host:
+        default: 192.168.1.230
+        description: IP address of the ESP32 (check your router DHCP table)
+
+tags:
+  - name: status
+    description: Device state and sensor readings
+  - name: power
+    description: Turn the AC on or off via IR
+  - name: auto
+    description: DHT22 temperature-based auto control
+  - name: config
+    description: Threshold configuration (persisted to NVS flash)
+  - name: debug
+    description: IR protocol testing endpoints
+  - name: legacy
+    description: Pre-v2 paths kept for backwards compatibility
+
+paths:
+
+  /:
+    get:
+      summary: Web UI
+      description: Mobile-friendly dark-theme control panel.
+      tags: [status]
+      responses:
+        "200":
+          description: HTML page
+          content:
+            text/html:
+              schema:
+                type: string
+
+  /api/status:
+    get:
+      summary: Get device status
+      description: |
+        Returns current temperature, humidity, AC state, auto mode, thresholds, and
+        the last IR command sent. Home Assistant's `sensor.ir_last_command` REST
+        sensor polls this endpoint and reads `last_command`.
+      tags: [status]
+      responses:
+        "200":
+          description: Current status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Status'
+              example:
+                last_command: "off"
+                ac: "off"
+                auto: true
+                temp: 26.8
+                humidity: 52.3
+                on_at: 33.0
+                off_at: 25.0
+                ip: "192.168.1.230"
+
+  /api/power/on:
+    post:
+      summary: Turn AC on
+      description: |
+        Fires the IR ON sequence (Bosch144 native protocol). Sets `ac` to `"on"`
+        and `last_command` to `"on"`. Called by HA `rest_command.bosch_ir_backup_on`.
+      tags: [power]
+      responses:
+        "200":
+          description: Command accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandResult'
+              example:
+                ok: true
+                last_command: "on"
+    get:
+      summary: Turn AC on (GET convenience)
+      description: Same as POST — useful for browser testing.
+      tags: [power]
+      responses:
+        "200":
+          description: Command accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandResult'
+
+  /api/power/off:
+    post:
+      summary: Turn AC off
+      description: |
+        Fires the IR OFF sequence (kBosch144Off). Sets `ac` to `"off"` and
+        `last_command` to `"off"`. Called by HA `rest_command.bosch_ir_backup_off`.
+      tags: [power]
+      responses:
+        "200":
+          description: Command accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandResult'
+              example:
+                ok: true
+                last_command: "off"
+    get:
+      summary: Turn AC off (GET convenience)
+      description: Same as POST — useful for browser testing.
+      tags: [power]
+      responses:
+        "200":
+          description: Command accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandResult'
+
+  /api/config:
+    get:
+      summary: Update auto-control thresholds
+      description: |
+        Changes the temperature thresholds used by the DHT22 auto loop and saves
+        them to NVS flash (survives power cycles). Returns the full status object
+        with updated values.
+      tags: [config]
+      parameters:
+        - name: on_at
+          in: query
+          description: Turn AC ON when temperature reaches this value (°C)
+          required: false
+          schema:
+            type: number
+            format: float
+            minimum: 20
+            maximum: 45
+            example: 33.0
+        - name: off_at
+          in: query
+          description: Turn AC OFF when temperature drops to this value (°C)
+          required: false
+          schema:
+            type: number
+            format: float
+            minimum: 15
+            maximum: 40
+            example: 25.0
+      responses:
+        "200":
+          description: Updated status (thresholds applied and saved)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Status'
+
+  /auto/on:
+    get:
+      summary: Enable auto thermostat
+      description: |
+        Enables the DHT22 temperature loop. When enabled the ESP32 fires IR ON
+        autonomously when temp ≥ `on_at` and IR OFF when temp ≤ `off_at`.
+      tags: [auto]
+      responses:
+        "200":
+          description: Auto mode enabled
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  auto:
+                    type: boolean
+                    example: true
+
+  /auto/off:
+    get:
+      summary: Disable auto thermostat
+      description: Stops the temperature-based auto control loop.
+      tags: [auto]
+      responses:
+        "200":
+          description: Auto mode disabled
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  auto:
+                    type: boolean
+                    example: false
+
+  /status:
+    get:
+      summary: Legacy status endpoint
+      description: Identical to `/api/status`. Kept for backwards compatibility.
+      tags: [legacy]
+      responses:
+        "200":
+          description: Current status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Status'
+
+  /on:
+    get:
+      summary: Legacy power on (GET)
+      tags: [legacy]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimpleOk'
+    post:
+      summary: Legacy power on (POST)
+      tags: [legacy]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimpleOk'
+
+  /off:
+    get:
+      summary: Legacy power off (GET)
+      tags: [legacy]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimpleOk'
+    post:
+      summary: Legacy power off (POST)
+      tags: [legacy]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimpleOk'
+
+  /rawon:
+    get:
+      summary: Send raw IR ON burst
+      description: |
+        Fires the raw 38 kHz timing array captured from the original remote.
+        Use to compare against native protocol output.
+      tags: [debug]
+      responses:
+        "200":
+          description: Raw IR fired
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  method: { type: string, example: raw }
+
+  /libraryon:
+    get:
+      summary: Send library IR ON (cool, 25°C, fan auto)
+      description: |
+        Fires an ON command constructed by IRBosch144AC at 25°C cool mode.
+        Use to compare byte output against the native on_state bytes.
+      tags: [debug]
+      responses:
+        "200":
+          description: Library IR fired
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  method: { type: string, example: library }
+
+  /allmodescan:
+    get:
+      summary: Cycle all AC modes at target temperature
+      description: |
+        Fires cool/heat/auto/fan/dry modes in sequence with a 500 ms gap.
+        Iterates temperatures 16–30°C. Used during initial protocol reverse-engineering.
+        Takes ~30 seconds to complete.
+      tags: [debug]
+      responses:
+        "200":
+          description: Scan started
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+
+components:
+  schemas:
+    Status:
+      type: object
+      required: [last_command, ac, auto, temp, humidity, on_at, off_at, ip]
+      properties:
+        last_command:
+          type: string
+          enum: [on, off, unknown]
+          description: Last IR command sent (by any path, including auto). Used by HA sensor.ir_last_command.
+        ac:
+          type: string
+          enum: [on, off]
+          description: Current AC state as tracked by firmware.
+        auto:
+          type: boolean
+          description: Whether the DHT22 auto-control loop is enabled.
+        temp:
+          type: number
+          format: float
+          description: DHT22 temperature reading (°C). 0.0 if sensor unreadable.
+        humidity:
+          type: number
+          format: float
+          description: DHT22 relative humidity (%). 0.0 if sensor unreadable.
+        on_at:
+          type: number
+          format: float
+          description: Temperature threshold to trigger IR ON (°C).
+        off_at:
+          type: number
+          format: float
+          description: Temperature threshold to trigger IR OFF (°C).
+        ip:
+          type: string
+          description: Device IP address on the local network.
+
+    CommandResult:
+      type: object
+      required: [ok, last_command]
+      properties:
+        ok:
+          type: boolean
+        last_command:
+          type: string
+          enum: [on, off]
+
+    SimpleOk:
+      type: object
+      required: [ok]
+      properties:
+        ok:
+          type: boolean

@@ -1,0 +1,9 @@
+build/
+*.elf
+*.map
+*.bin
+*.csv
+sdkconfig
+build.options.json
+flash_args
+.DS_Store
