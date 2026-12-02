@@ -84,7 +84,7 @@ Once running, navigate to the device's IP address in a browser. The page auto-re
 
 The UI is a **Progressive Web App** — tap *Add to Home Screen* on iOS/Android for a native-app feel.
 
-![UI layout: temperature hero card, Turn ON / Turn OFF buttons, Auto Thermostat section with toggle and threshold inputs](docs/ui-screenshot.png)
+![UI layout: temperature hero card, Turn ON / Turn OFF buttons, Auto Thermostat section with toggle and threshold inputs](docs/ui-screenshot.jpg)
 
 **Features:**
 - Current temperature and humidity from DHT22
